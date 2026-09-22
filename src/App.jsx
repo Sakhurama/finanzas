@@ -9,10 +9,13 @@ import PlanificarViajes from './pages/PlanificarViajes'
 
 // 2. Importamos el componente Guardia (lo crearemos en el siguiente paso si no lo tienes)
 import ProtectedRoute from './components/ProtectedRoute'
+import AvisoSinConexion from './components/AvisoSinConexion'
+import { useConexion } from './utils/useConexion'
 
 function App() {
   const [session, setSession] = useState(null)
   const [cargando, setCargando] = useState(true)
+  const enLinea = useConexion()
 
   useEffect(() => {
     // Al cargar la app, verificamos si ya hay una sesión activa
@@ -59,11 +62,14 @@ function App() {
         </Route>
 
         {/* RUTA COMODÍN (Catch-all): Si escribe cualquier otra cosa en la URL */}
-        <Route 
-          path="*" 
-          element={<Navigate to={session ? "/dashboard" : "/login"} replace />} 
+        <Route
+          path="*"
+          element={<Navigate to={session ? "/dashboard" : "/login"} replace />}
         />
       </Routes>
+
+      {/* Aviso global: la app abre sin internet, pero no puede leer ni guardar datos */}
+      <AvisoSinConexion enLinea={enLinea} />
     </BrowserRouter>
   )
 }

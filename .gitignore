@@ -39,3 +39,4 @@ dist-ssr/
 coverage/
 .vercel
 .env*.local
+dev-dist/
