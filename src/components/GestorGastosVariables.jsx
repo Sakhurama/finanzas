@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
 import { Plus } from 'lucide-react';
 import FilaRegistro from './FilaRegistro';
+import SumaTotal from './SumaTotal';
+import BotonCopiar from './BotonCopiar';
 
-export default function GestorGastosVariables({ variableExpenses, newVariableExpense, setNewVariableExpense, handleAddVariableExpense, removeVariableExpense, updateVariableExpense, formatCurrency }) {
+export default function GestorGastosVariables({ variableExpenses, total, newVariableExpense, setNewVariableExpense, handleAddVariableExpense, removeVariableExpense, updateVariableExpense, formatCurrency, onCopiar }) {
       const [displayValue, setDisplayValue] = useState('');
 
       const handleChange = (e) => {
@@ -33,8 +35,12 @@ export default function GestorGastosVariables({ variableExpenses, newVariableExp
 
 
   return (
-    <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-100">
-      <h3 className="text-lg font-bold text-amber-600 mb-4 border-b border-slate-100 pb-2">Mis Gastos Variables</h3>
+    <div className="flex flex-col bg-white p-6 rounded-2xl shadow-sm border border-slate-100">
+      <div className="flex items-center justify-between gap-2 mb-4 border-b border-slate-100 pb-2">
+        <h3 className="text-lg font-bold text-amber-600">Mis Gastos Variables</h3>
+        {/* Los gastos variables no se desactivan: siempre se copian todos */}
+        <BotonCopiar onCopiar={onCopiar} disabled={variableExpenses.length === 0} color="amber" />
+      </div>
 
       {/* Formulario Nuevo Gasto Variable */}
       <form onSubmit={handleSubmit} className="flex flex-col lg:flex-row gap-2 mb-6">
@@ -79,6 +85,8 @@ export default function GestorGastosVariables({ variableExpenses, newVariableExp
           ))
         )}
       </div>
+
+      <SumaTotal total={total} items={variableExpenses} color="amber" formatCurrency={formatCurrency} />
     </div>
   );
 }

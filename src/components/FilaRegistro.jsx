@@ -7,6 +7,7 @@ const COLORS = {
   rose: { text: 'text-rose-600', ring: 'focus:ring-rose-500' },
   violet: { text: 'text-violet-600', ring: 'focus:ring-violet-500' },
   amber: { text: 'text-amber-600', ring: 'focus:ring-amber-500' },
+  sky: { text: 'text-sky-600', ring: 'focus:ring-sky-500' },
 };
 
 // Formatea un número a string con separadores de miles (es-CO)
@@ -14,7 +15,8 @@ const formatMiles = (valor) => new Intl.NumberFormat('es-CO').format(valor);
 
 // Fila de un registro financiero: muestra concepto + monto, y permite editarlo o eliminarlo en línea.
 // Si se pasa `onToggle`, además permite activar/desactivar el registro (excluyéndolo de los totales).
-export default function FilaRegistro({ item, color = 'emerald', onUpdate, onRemove, formatCurrency, onToggle }) {
+// `detalle` (texto bajo el concepto) e `icono` (componente de lucide junto al detalle) son opcionales.
+export default function FilaRegistro({ item, color = 'emerald', onUpdate, onRemove, formatCurrency, onToggle, detalle, icono: Icono }) {
   const c = COLORS[color] || COLORS.emerald;
   const activo = item.activo !== false;
 
@@ -95,8 +97,16 @@ export default function FilaRegistro({ item, color = 'emerald', onUpdate, onRemo
 
   return (
     <div className={`flex justify-between items-center p-3 rounded-xl border border-transparent transition-colors ${activo ? 'hover:bg-slate-50 hover:border-slate-100' : 'opacity-50'}`}>
-      <span className={`font-medium ${activo ? 'text-slate-700' : 'text-slate-400 line-through'}`}>{item.concepto}</span>
-      <div className="flex items-center gap-4">
+      <div className="min-w-0">
+        <span className={`font-medium ${activo ? 'text-slate-700' : 'text-slate-400 line-through'}`}>{item.concepto}</span>
+        {(detalle || Icono) && (
+          <p className="flex items-center gap-1 text-xs text-slate-400 mt-0.5">
+            {Icono && <Icono className="w-3.5 h-3.5" />}
+            {detalle}
+          </p>
+        )}
+      </div>
+      <div className="flex items-center gap-4 shrink-0">
         <span className={`font-semibold ${activo ? c.text : 'text-slate-400 line-through'}`}>{formatCurrency(item.monto)}</span>
         {onToggle && (
           <button

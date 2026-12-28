@@ -2,7 +2,8 @@ import React, { useEffect, useState, useMemo } from 'react';
 import { Wallet, TrendingDown, TrendingUp, ShoppingBag, CreditCard } from 'lucide-react';
 import { supabase } from '../supabaseClient';
 import { formatCurrency } from '../utils/format';
-import { generarResumenMarkdown } from '../utils/exportarMarkdown';
+import { generarResumenMarkdown, generarListaMarkdown } from '../utils/exportarMarkdown';
+import { calcularResumen, inicioVentanaGastos } from '../utils/finanzas';
 
 import Navbar from '../components/Navbar';
 import TarjetaEstadistica from '../components/TarjetaEstadistica';
@@ -15,14 +16,31 @@ import GestorGastosVariables from '../components/GestorGastosVariables';
 import GestorDeudasReales from '../components/GestorDeudasReales';
 import TarjetaAsesorIA from '../components/TarjetaAsesorIA';
 import TarjetaExportar from '../components/TarjetaExportar';
+import GestorGastosDiarios from '../components/GestorGastosDiarios';
+import TarjetaWhatsapp from '../components/TarjetaWhatsapp';
+
+// Número de WhatsApp de la app (solo dígitos, con indicativo), para los enlaces wa.me
+const NUMERO_WHATSAPP = import.meta.env.VITE_WHATSAPP_NUMERO || '';
+
+// Agrega un registro o lo reemplaza si ya existe (el evento de Realtime puede llegar antes que la respuesta del insert)
+const upsertPorId = (lista, fila) =>
+  lista.some(r => r.id === fila.id) ? lista.map(r => (r.id === fila.id ? fila : r)) : [...lista, fila];
 
 export default function Dashboard() {
 
-  // Estado para ingresos, gastos fijos, gastos variables y deudas reales
+  // Estado para ingresos, gastos fijos, gastos variables, deudas reales y gastos del día a día
   const [incomes, setIncomes] = useState([]);
   const [debts, setDebts] = useState([]);
   const [variableExpenses, setVariableExpenses] = useState([]);
   const [realDebts, setRealDebts] = useState([]);
+  const [dailyExpenses, setDailyExpenses] = useState([]);
+
+  // Vínculo con WhatsApp (teléfono y código de vinculación pendiente)
+  const [vinculo, setVinculo] = useState(null);
+
+  // Momento de referencia para saber qué gastos son "de este mes" y "de esta semana".
+  // Se actualiza al cargar datos (no durante el render, para que los cálculos sean puros).
+  const [ahora, setAhora] = useState(() => Date.now());
 
   // Nombre del usuario logueado (proviene de la sesión de Supabase / Google OAuth)
   const [userName, setUserName] = useState('Usuario');
@@ -32,6 +50,7 @@ export default function Dashboard() {
   const [newDebt, setNewDebt] = useState({ name: '', amount: '' });
   const [newVariableExpense, setNewVariableExpense] = useState({ name: '', amount: '' });
   const [newRealDebt, setNewRealDebt] = useState({ name: '', amount: '' });
+  const [newDailyExpense, setNewDailyExpense] = useState({ name: '', amount: '' });
 
   // Umbral de endeudamiento saludable (ajustable por el usuario). Default sugerido: 36% (estándar deuda-ingreso/DTI)
   const [umbral, setUmbral] = useState(36);
@@ -45,23 +64,28 @@ export default function Dashboard() {
   const [isLoadingAdvice, setIsLoadingAdvice] = useState(false);
   const [adviceError, setAdviceError] = useState('');
 
-  // Cálculos automáticos usando useMemo para optimización
-  // Los ingresos desactivados no cuentan en los totales
-  const totalIncome = useMemo(() => incomes.filter(i => i.activo !== false).reduce((acc, curr) => acc + curr.monto, 0), [incomes]);
-  // Los gastos fijos y deudas desactivados (ya pagados este mes) no cuentan en los totales
-  const totalDebts = useMemo(() => debts.filter(d => d.activo !== false).reduce((acc, curr) => acc + curr.monto, 0), [debts]);
-  const totalVariableExpenses = useMemo(() => variableExpenses.reduce((acc, curr) => acc + curr.monto, 0), [variableExpenses]);
-  const totalRealDebts = useMemo(() => realDebts.filter(d => d.activo !== false).reduce((acc, curr) => acc + curr.monto, 0), [realDebts]);
-  const freeMoney = totalIncome - totalDebts - totalVariableExpenses - totalRealDebts;
-
-  // Porcentaje de endeudamiento (Deudas reales / Ingresos * 100). Solo cuentan las deudas reales (préstamos, tarjetas), no los gastos fijos.
-  const debtPercentage = totalIncome > 0 ? ((totalRealDebts / totalIncome) * 100).toFixed(1) : 0;
-
-  // Ahorro sugerido: 20% del dinero libre. Si el usuario lo desactiva, no se aparta nada.
-  const suggestedSavings = ahorroActivo && freeMoney > 0 ? freeMoney * 0.2 : 0;
-  // Gasto semanal saludable: el dinero libre que queda tras el ahorro, dividido en 4 semanas.
-  // Con el ahorro desactivado, el 100% del dinero libre se reparte en la semana.
-  const weeklyBudget = freeMoney > 0 ? (freeMoney - suggestedSavings) / 4 : 0;
+  // Cálculos automáticos (compartidos con el webhook de WhatsApp en src/utils/finanzas.js):
+  // - Los registros desactivados no cuentan en los totales.
+  // - freeMoney es el dinero libre PLANEADO; el ahorro (20%) y el gasto semanal salen de ahí.
+  // - disponibleMes / disponibleSemana descuentan los gastos del día a día del mes / de la semana.
+  const {
+    totalIncome,
+    totalDebts,
+    totalVariableExpenses,
+    totalRealDebts,
+    freeMoney,
+    debtPercentage,
+    suggestedSavings,
+    weeklyBudget,
+    gastosDelMes,
+    gastadoMes,
+    gastadoSemana,
+    disponibleMes,
+    disponibleSemana,
+  } = useMemo(
+    () => calcularResumen({ incomes, debts, variableExpenses, realDebts, dailyExpenses, ahorroActivo, ahora }),
+    [incomes, debts, variableExpenses, realDebts, dailyExpenses, ahorroActivo, ahora]
+  );
 
   // Función para guardar registros en Supabase
   const guardarRegistro = async (name, amount, type) => {
@@ -128,6 +152,12 @@ export default function Dashboard() {
     else alert("No se pudo actualizar la deuda. Intenta de nuevo.");
   };
 
+  const updateDailyExpense = async (id, name, amount) => {
+    const updated = await actualizarRegistro(id, name, amount);
+    if (updated) setDailyExpenses(prev => upsertPorId(prev, updated));
+    else alert("No se pudo actualizar el gasto. Intenta de nuevo.");
+  };
+
   // Activa/desactiva un registro (gasto fijo o deuda). Lo inactivo no cuenta en los totales.
   const cambiarActivo = async (id, activo) => {
     const { data, error } = await supabase
@@ -191,6 +221,41 @@ export default function Dashboard() {
     else alert("No se pudo cambiar el estado de las deudas. Intenta de nuevo.");
   };
 
+  // Carga los gastos del día a día desde el inicio del mes (o desde el lunes, si la semana empezó el mes pasado)
+  const cargarGastosDiarios = async (userId) => {
+    const momento = Date.now();
+    const { data, error } = await supabase
+      .from('finanzas_personales')
+      .select('*')
+      .eq('user_id', userId)
+      .eq('tipo', 'gasto_diario')
+      .gte('created_at', inicioVentanaGastos(momento).toISOString());
+
+    if (error) {
+      console.error("Error al cargar los gastos diarios:", error.message);
+      return;
+    }
+    setAhora(momento);
+    setDailyExpenses(data);
+  };
+
+  // Carga el vínculo con WhatsApp (si la tabla no existe o falla, la app sigue funcionando)
+  const cargarVinculo = async (userId) => {
+    try {
+      const { data, error } = await supabase
+        .from('whatsapp_vinculos')
+        .select('telefono, wa_user_id, codigo, codigo_expira')
+        .eq('user_id', userId)
+        .maybeSingle();
+
+      if (error) throw error;
+      setAhora(Date.now());
+      setVinculo(data);
+    } catch (e) {
+      console.warn("No se pudo cargar el vínculo de WhatsApp:", e.message);
+    }
+  };
+
   // Función para cargar datos desde Supabase
   const cargarDatos = async () => {
     const { data: { user } } = await supabase.auth.getUser();
@@ -204,19 +269,18 @@ export default function Dashboard() {
       'Usuario';
     setUserName(nombre);
 
-    // Consultamos todos los registros del usuario
+    // Consultamos los registros del usuario, salvo los gastos diarios: esos crecen todos los días
+    // y se cargan aparte, solo los del periodo actual (así no topamos el límite de filas de Supabase)
     const { data, error } = await supabase
       .from('finanzas_personales')
       .select('*')
-      .eq('user_id', user.id);
+      .eq('user_id', user.id)
+      .neq('tipo', 'gasto_diario');
 
     if (error) {
       console.error("Error al cargar datos:", error.message);
       return;
     }
-
-    console.log("Tipo de dato de 'data':", typeof data);
-    console.table(data);
 
     // Filtramos los datos para separar ingresos, gastos fijos, gastos variables y deudas reales
     const ingresos = data.filter(r => r.tipo === 'ingreso');
@@ -247,6 +311,39 @@ export default function Dashboard() {
     } catch (e) {
       console.warn("No se pudieron cargar las preferencias:", e.message);
     }
+  };
+
+  // Genera un código para vincular WhatsApp (lo crea la base de datos, vence en 15 minutos)
+  const generarCodigoWhatsapp = async () => {
+    const { error } = await supabase.rpc('generar_codigo_whatsapp');
+    if (error) {
+      console.error("Error al generar el código de WhatsApp:", error.message);
+      alert("No se pudo generar el código. Intenta de nuevo.");
+      return;
+    }
+
+    const { data: { user } } = await supabase.auth.getUser();
+    if (user) await cargarVinculo(user.id);
+  };
+
+  // Desvincula el WhatsApp de la cuenta
+  const desvincularWhatsapp = async () => {
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return;
+
+    const { error } = await supabase.from('whatsapp_vinculos').delete().eq('user_id', user.id);
+    if (error) {
+      console.error("Error al desvincular WhatsApp:", error.message);
+      alert("No se pudo desvincular WhatsApp. Intenta de nuevo.");
+      return;
+    }
+    setVinculo(null);
+  };
+
+  // Vuelve a leer el vínculo (botón "Ya lo envié")
+  const refrescarVinculo = async () => {
+    const { data: { user } } = await supabase.auth.getUser();
+    if (user) await cargarVinculo(user.id);
   };
 
   // Guarda el umbral de endeudamiento elegido por el usuario en Supabase
@@ -285,6 +382,63 @@ export default function Dashboard() {
   // Usamos useEffect para que se ejecute solo al montar el componente
   useEffect(() => {
     cargarDatos();
+  }, []);
+
+  // Realtime: los gastos que llegan por WhatsApp aparecen al instante si el dashboard está abierto
+  useEffect(() => {
+    let canal = null;
+    let cancelado = false;
+
+    const suscribir = async () => {
+      const { data: { session } } = await supabase.auth.getSession();
+      const user = session?.user;
+      if (!user || cancelado) return;
+
+      const filtroUsuario = { schema: 'public', table: 'finanzas_personales', filter: `user_id=eq.${user.id}` };
+      const aplicarGasto = ({ new: fila }) => {
+        if (fila.tipo !== 'gasto_diario') return;
+        setAhora(Date.now());
+        setDailyExpenses(prev => upsertPorId(prev, fila));
+      };
+
+      // Nombre único por montaje: en modo estricto React monta dos veces y no queremos canales duplicados
+      canal = supabase
+        .channel(`gastos-diarios-${user.id}-${Math.random().toString(36).slice(2)}`)
+        .on('postgres_changes', { event: 'INSERT', ...filtroUsuario }, aplicarGasto)
+        .on('postgres_changes', { event: 'UPDATE', ...filtroUsuario }, aplicarGasto)
+        // Los DELETE no se pueden filtrar (solo traen el id): quitamos el id si es uno de nuestros gastos
+        .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'finanzas_personales' }, ({ old }) => {
+          setDailyExpenses(prev => prev.filter(g => g.id !== old.id));
+        })
+        .subscribe();
+    };
+
+    suscribir();
+
+    return () => {
+      cancelado = true;
+      if (canal) supabase.removeChannel(canal);
+    };
+  }, []);
+
+  // Gastos del día a día y vínculo de WhatsApp: se cargan al montar y otra vez al volver a la app
+  // (ej. después de escribir en WhatsApp desde el celular), porque Realtime se desconecta
+  // cuando la app queda en segundo plano.
+  useEffect(() => {
+    const cargarExtras = async () => {
+      // getSession lee la sesión local (sin ir a la red); RLS igual limita los datos al usuario
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) return;
+      await Promise.all([cargarGastosDiarios(session.user.id), cargarVinculo(session.user.id)]);
+    };
+
+    const alVolver = () => {
+      if (document.visibilityState === 'visible') cargarExtras();
+    };
+
+    cargarExtras();
+    document.addEventListener('visibilitychange', alVolver);
+    return () => document.removeEventListener('visibilitychange', alVolver);
   }, []);
 
   // Manejadores para agregar
@@ -378,6 +532,26 @@ export default function Dashboard() {
     }
   };
 
+  const handleAddDailyExpense = async (e) => {
+    e.preventDefault();
+    if (!newDailyExpense.name || !newDailyExpense.amount) return;
+
+    // Extraemos valores y limpiamos campos inmediatamente
+    const name = newDailyExpense.name;
+    const amount = Number(newDailyExpense.amount);
+    setNewDailyExpense({ name: '', amount: '' });
+
+    // Sin actualización optimista: esperamos el registro real (con su fecha) de la base de datos
+    const newRecord = await guardarRegistro(name, amount, 'gasto_diario');
+
+    if (newRecord) {
+      setAhora(Date.now());
+      setDailyExpenses(prev => upsertPorId(prev, newRecord));
+    } else {
+      alert("Hubo un error al guardar el gasto. Por favor, intenta de nuevo.");
+    }
+  };
+
   // Manejadores para eliminar
   const removeIncome = async (id) => {
   // 1. Eliminamos el registro directamente en la base de datos de Supabase
@@ -449,6 +623,21 @@ export default function Dashboard() {
   setRealDebts(realDebts.filter(debt => debt.id !== id));
 };
 
+  const removeDailyExpense = async (id) => {
+    const { error } = await supabase
+      .from('finanzas_personales')
+      .delete()
+      .eq('id', id);
+
+    if (error) {
+      console.error("Error al eliminar el gasto:", error.message);
+      alert("No se pudo eliminar el gasto. Intenta de nuevo.");
+      return;
+    }
+
+    setDailyExpenses(prev => prev.filter(gasto => gasto.id !== id));
+  };
+
   // Determinar color y mensaje de salud financiera (relativo al umbral elegido por el usuario)
   const getFinancialHealth = () => {
     if (totalIncome === 0) return { color: 'text-gray-500', bg: 'bg-gray-100', text: 'Ingresa tus datos' };
@@ -461,7 +650,9 @@ export default function Dashboard() {
 
   // Arma el resumen en Markdown con el estado actual (solo gastos fijos y deudas activos)
   const construirResumen = () =>
-    generarResumenMarkdown({ incomes, debts, variableExpenses, realDebts, formatCurrency });
+    generarResumenMarkdown({
+      incomes, debts, variableExpenses, realDebts, gastosDelMes, disponibleMes, disponibleSemana, formatCurrency,
+    });
 
   // Copia el resumen al portapapeles. Devuelve true si tuvo éxito (para el feedback del botón).
   const copiarResumen = async () => {
@@ -471,6 +662,19 @@ export default function Dashboard() {
     } catch (e) {
       console.error("Error al copiar al portapapeles:", e);
       alert("No se pudo copiar. Revisa los permisos del navegador o usa 'Descargar .md'.");
+      return false;
+    }
+  };
+
+  // Copia al portapapeles los registros ACTIVOS de una tarjeta (concepto, monto y total).
+  // Devuelve true si tuvo éxito (para el feedback del botón).
+  const copiarLista = async (titulo, items) => {
+    try {
+      await navigator.clipboard.writeText(generarListaMarkdown({ titulo, items, formatCurrency }));
+      return true;
+    } catch (e) {
+      console.error("Error al copiar al portapapeles:", e);
+      alert("No se pudo copiar. Revisa los permisos del navegador.");
       return false;
     }
   };
@@ -503,11 +707,12 @@ export default function Dashboard() {
 
     const systemInstruction = `Eres un asesor financiero personal, empático y experto en finanzas personales para Colombia (moneda COP). Analizas el resumen estructurado de un usuario y respondes SIEMPRE en español, con tono cercano y motivador.
 
-Distingue bien las cuatro categorías:
+Distingue bien las categorías:
 - Ingresos.
 - Gastos fijos: necesarios y difíciles de recortar (arriendo, servicios).
 - Gastos variables: ajustables, son la primera palanca para recortar.
 - Deudas reales: cuotas mensuales de préstamos y tarjetas.
+- Gastos del día a día: lo que el usuario ya gastó este mes (cafés, transporte, comidas) contra su dinero libre; muestran sus hábitos reales de gasto.
 
 Estructura tu respuesta en Markdown así (sin tablas, sin títulos de nivel 1 o 2):
 1. Un diagnóstico breve (2-3 frases) que compare su porcentaje de endeudamiento contra el umbral que EL PROPIO USUARIO definió como saludable, e indique si su dinero libre es positivo o negativo.
@@ -535,8 +740,13 @@ Detalle: ${listarItems(variableExpenses)}
 DEUDAS REALES (cuotas mensuales de préstamos/tarjetas) — Total: ${formatCurrency(totalRealDebts)}
 Detalle: ${listarItems(realDebts)}
 
+GASTOS DEL DÍA A DÍA (lo que ya gasté este mes) — Total: ${formatCurrency(gastadoMes)}
+Detalle: ${listarItems(gastosDelMes)}
+
 INDICADORES
-- Dinero libre al mes: ${formatCurrency(freeMoney)}
+- Dinero libre al mes (planeado): ${formatCurrency(freeMoney)}
+- Disponible del mes tras los gastos del día a día: ${formatCurrency(disponibleMes)}
+- Gastado esta semana: ${formatCurrency(gastadoSemana)} — me quedan ${formatCurrency(disponibleSemana)} del presupuesto semanal
 - Porcentaje de endeudamiento (deudas reales sobre ingresos): ${debtPercentage}%
 - Umbral que considero saludable: ${umbral}%
 - Estado de salud según la app: ${healthStatus.text}
@@ -633,7 +843,12 @@ Dame tu análisis y tus consejos.`;
           />
         </div>
 
-        <TarjetaDineroLibre freeMoney={formatCurrency(freeMoney)} />
+        <TarjetaDineroLibre
+          disponible={disponibleMes}
+          plan={freeMoney}
+          gastado={gastadoMes}
+          formatCurrency={formatCurrency}
+        />
 
         {/* Panel de Análisis */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -650,7 +865,32 @@ Dame tu análisis y tus consejos.`;
             suggestedSavings={suggestedSavings}
             ahorroActivo={ahorroActivo}
             onToggleAhorro={toggleAhorro}
+            gastadoSemana={gastadoSemana}
+            disponibleSemana={disponibleSemana}
             formatCurrency={formatCurrency}
+          />
+        </div>
+
+        {/* Gastos del día a día (también llegan por WhatsApp) */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <GestorGastosDiarios
+            gastosDelMes={gastosDelMes}
+            gastadoMes={gastadoMes}
+            newDailyExpense={newDailyExpense}
+            setNewDailyExpense={setNewDailyExpense}
+            handleAddDailyExpense={handleAddDailyExpense}
+            removeDailyExpense={removeDailyExpense}
+            updateDailyExpense={updateDailyExpense}
+            formatCurrency={formatCurrency}
+          />
+
+          <TarjetaWhatsapp
+            vinculo={vinculo}
+            numeroBot={NUMERO_WHATSAPP}
+            ahora={ahora}
+            onGenerarCodigo={generarCodigoWhatsapp}
+            onDesvincular={desvincularWhatsapp}
+            onRefrescar={refrescarVinculo}
           />
         </div>
 
@@ -658,6 +898,7 @@ Dame tu análisis y tus consejos.`;
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <GestorIngresos
             incomes={incomes}
+            total={totalIncome}
             newIncome={newIncome}
             setNewIncome={setNewIncome}
             handleAddIncome={handleAddIncome}
@@ -666,10 +907,12 @@ Dame tu análisis y tus consejos.`;
             formatCurrency={formatCurrency}
             guardarRegistro={guardarRegistro}
             onToggle={toggleIncome}
+            onCopiar={() => copiarLista('Ingresos', incomes)}
           />
 
           <GestorDeudas
             debts={debts}
+            total={totalDebts}
             newDebt={newDebt}
             setNewDebt={setNewDebt}
             handleAddDebt={handleAddDebt}
@@ -679,6 +922,7 @@ Dame tu análisis y tus consejos.`;
             guardarRegistro={guardarRegistro}
             onToggle={toggleDebt}
             onToggleAll={toggleAllDebts}
+            onCopiar={() => copiarLista('Gastos fijos', debts)}
           />
         </div>
 
@@ -686,6 +930,7 @@ Dame tu análisis y tus consejos.`;
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <GestorDeudasReales
             realDebts={realDebts}
+            total={totalRealDebts}
             newRealDebt={newRealDebt}
             setNewRealDebt={setNewRealDebt}
             handleAddRealDebt={handleAddRealDebt}
@@ -694,21 +939,29 @@ Dame tu análisis y tus consejos.`;
             formatCurrency={formatCurrency}
             onToggle={toggleRealDebt}
             onToggleAll={toggleAllRealDebts}
+            onCopiar={() => copiarLista('Deudas (cuota mensual)', realDebts)}
           />
 
           <GestorGastosVariables
             variableExpenses={variableExpenses}
+            total={totalVariableExpenses}
             newVariableExpense={newVariableExpense}
             setNewVariableExpense={setNewVariableExpense}
             handleAddVariableExpense={handleAddVariableExpense}
             removeVariableExpense={removeVariableExpense}
             updateVariableExpense={updateVariableExpense}
             formatCurrency={formatCurrency}
+            onCopiar={() => copiarLista('Gastos variables', variableExpenses)}
           />
         </div>
 
         {/* Dinero libre (resumen final, después de registrar todo) */}
-        <TarjetaDineroLibre freeMoney={formatCurrency(freeMoney)} />
+        <TarjetaDineroLibre
+          disponible={disponibleMes}
+          plan={freeMoney}
+          gastado={gastadoMes}
+          formatCurrency={formatCurrency}
+        />
 
         <TarjetaExportar
           onCopiar={copiarResumen}

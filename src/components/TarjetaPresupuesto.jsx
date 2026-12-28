@@ -1,7 +1,11 @@
 import React from 'react';
 import { Calendar, PiggyBank } from 'lucide-react';
 
-export default function TarjetaPresupuesto({ weeklyBudget, suggestedSavings, ahorroActivo, onToggleAhorro, formatCurrency }) {
+export default function TarjetaPresupuesto({ weeklyBudget, suggestedSavings, ahorroActivo, onToggleAhorro, gastadoSemana, disponibleSemana, formatCurrency }) {
+  // Porcentaje del presupuesto semanal ya gastado en el día a día (para la barra)
+  const pctGastado = weeklyBudget > 0 ? Math.min(100, Math.round((gastadoSemana / weeklyBudget) * 100)) : (gastadoSemana > 0 ? 100 : 0);
+  const excedido = disponibleSemana < 0;
+
   return (
     <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-100">
       <h3 className="text-lg font-bold flex items-center gap-2 mb-6">
@@ -22,6 +26,25 @@ export default function TarjetaPresupuesto({ weeklyBudget, suggestedSavings, aho
           <div className="text-right">
             <p className="text-2xl font-bold text-emerald-600">{formatCurrency(weeklyBudget)}</p>
             <p className="text-xs text-slate-400">por semana</p>
+          </div>
+        </div>
+
+        {/* Lo que queda de la semana tras los gastos del día a día (se reinicia cada lunes) */}
+        <div className="border-b border-slate-100 pb-4">
+          <div className="flex justify-between items-center">
+            <div>
+              <p className="font-medium text-slate-700">{excedido ? 'Te pasaste esta semana' : 'Te quedan esta semana'}</p>
+              <p className="text-xs text-slate-500 mt-1">Gastado desde el lunes: {formatCurrency(gastadoSemana)}</p>
+            </div>
+            <p className={`text-2xl font-bold ${excedido ? 'text-rose-500' : 'text-sky-600'}`}>
+              {formatCurrency(Math.abs(disponibleSemana))}
+            </p>
+          </div>
+          <div className="mt-3 h-2 w-full bg-slate-100 rounded-full overflow-hidden">
+            <div
+              className={`h-full rounded-full transition-all ${excedido ? 'bg-rose-500' : 'bg-sky-500'}`}
+              style={{ width: `${pctGastado}%` }}
+            ></div>
           </div>
         </div>
 

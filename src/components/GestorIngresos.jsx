@@ -3,8 +3,11 @@ import { useState } from 'react';
 import { Plus } from 'lucide-react';
 import InputPesos from './InputPesos';
 import FilaRegistro from './FilaRegistro';
+import SumaTotal from './SumaTotal';
+import BotonCopiar from './BotonCopiar';
 
-export default function GestorIngresos({ incomes, newIncome, setNewIncome, handleAddIncome, removeIncome, updateIncome, formatCurrency, guardarRegistro, onToggle }) {
+export default function GestorIngresos({ incomes, total, newIncome, setNewIncome, handleAddIncome, removeIncome, updateIncome, formatCurrency, guardarRegistro, onToggle, onCopiar }) {
+    const hayActivos = incomes.some(i => i.activo !== false);
 
     const [displayValue, setDisplayValue] = useState('');
 
@@ -35,8 +38,11 @@ export default function GestorIngresos({ incomes, newIncome, setNewIncome, handl
   };
 
   return (
-    <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-100">
-      <h3 className="text-lg font-bold text-emerald-600 mb-4 border-b border-slate-100 pb-2">Mis Ingresos</h3>
+    <div className="flex flex-col bg-white p-6 rounded-2xl shadow-sm border border-slate-100">
+      <div className="flex items-center justify-between gap-2 mb-4 border-b border-slate-100 pb-2">
+        <h3 className="text-lg font-bold text-emerald-600">Mis Ingresos</h3>
+        <BotonCopiar onCopiar={onCopiar} disabled={!hayActivos} color="emerald" />
+      </div>
 
       <form onSubmit={handleSubmit} className="flex flex-col lg:flex-row gap-2 mb-6">
         <input 
@@ -81,6 +87,8 @@ export default function GestorIngresos({ incomes, newIncome, setNewIncome, handl
           ))
         )}
       </div>
+
+      <SumaTotal total={total} items={incomes} color="emerald" formatCurrency={formatCurrency} />
     </div>
   );
 }

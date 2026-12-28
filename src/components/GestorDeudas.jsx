@@ -1,9 +1,12 @@
 import React, { useState } from 'react';
 import { Plus } from 'lucide-react';
 import FilaRegistro from './FilaRegistro';
+import SumaTotal from './SumaTotal';
+import BotonCopiar from './BotonCopiar';
 
-export default function GestorDeudas({ debts, newDebt, setNewDebt, handleAddDebt, removeDebt, updateDebt, formatCurrency, onToggle, onToggleAll }) {
+export default function GestorDeudas({ debts, total, newDebt, setNewDebt, handleAddDebt, removeDebt, updateDebt, formatCurrency, onToggle, onToggleAll, onCopiar }) {
       const todosActivos = debts.length > 0 && debts.every(d => d.activo !== false);
+      const hayActivos = debts.some(d => d.activo !== false);
 
       const [displayValue, setDisplayValue] = useState('');
   
@@ -35,18 +38,21 @@ export default function GestorDeudas({ debts, newDebt, setNewDebt, handleAddDebt
 
 
   return (
-    <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-100">
-      <div className="flex items-center justify-between mb-4 border-b border-slate-100 pb-2">
+    <div className="flex flex-col bg-white p-6 rounded-2xl shadow-sm border border-slate-100">
+      <div className="flex items-center justify-between gap-2 mb-4 border-b border-slate-100 pb-2">
         <h3 className="text-lg font-bold text-rose-600">Mis Gastos Fijos</h3>
-        {debts.length > 0 && (
-          <button
-            type="button"
-            onClick={() => onToggleAll(!todosActivos)}
-            className="text-xs font-medium text-slate-500 hover:text-slate-700 transition-colors"
-          >
-            {todosActivos ? 'Desactivar todo' : 'Activar todo'}
-          </button>
-        )}
+        <div className="flex items-center gap-3 shrink-0">
+          {debts.length > 0 && (
+            <button
+              type="button"
+              onClick={() => onToggleAll(!todosActivos)}
+              className="text-xs font-medium text-slate-500 hover:text-slate-700 transition-colors"
+            >
+              {todosActivos ? 'Desactivar todo' : 'Activar todo'}
+            </button>
+          )}
+          <BotonCopiar onCopiar={onCopiar} disabled={!hayActivos} color="rose" />
+        </div>
       </div>
 
       {/* Formulario Nueva Deuda */}
@@ -93,6 +99,8 @@ export default function GestorDeudas({ debts, newDebt, setNewDebt, handleAddDebt
           ))
         )}
       </div>
+
+      <SumaTotal total={total} items={debts} color="rose" formatCurrency={formatCurrency} />
     </div>
   );
 }

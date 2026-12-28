@@ -14,18 +14,50 @@ const seccion = (titulo, items, formatCurrency) => {
   return `## ${titulo} (Total: ${formatCurrency(total)})\n${lineas}`;
 };
 
-export const generarResumenMarkdown = ({ incomes, debts, variableExpenses, realDebts, formatCurrency }) => {
+export const generarResumenMarkdown = ({
+  incomes,
+  debts,
+  variableExpenses,
+  realDebts,
+  gastosDelMes = [],
+  disponibleMes,
+  disponibleSemana,
+  formatCurrency,
+}) => {
   const fecha = new Intl.DateTimeFormat('es-CO', { dateStyle: 'long' }).format(new Date());
 
   const gastosFijosActivos = debts.filter(estaActivo);
   const deudasActivas = realDebts.filter(estaActivo);
 
-  return [
+  const secciones = [
     `# Resumen financiero — ${fecha}`,
     seccion('Ingresos', incomes, formatCurrency),
     seccion('Gastos fijos activos', gastosFijosActivos, formatCurrency),
     seccion('Gastos variables', variableExpenses, formatCurrency),
     seccion('Deudas activas', deudasActivas, formatCurrency),
+    seccion('Gastos del día a día (este mes)', gastosDelMes, formatCurrency),
+  ];
+
+  if (disponibleMes != null && disponibleSemana != null) {
+    secciones.push(
+      `## Disponible\n- Este mes: ${formatCurrency(disponibleMes)}\n- Esta semana: ${formatCurrency(disponibleSemana)}`
+    );
+  }
+
+  return secciones.join('\n\n');
+};
+
+// Genera la lista de una tarjeta (ingresos, gastos fijos, deudas o gastos variables) en
+// Markdown simple para pegar en un chat. Solo incluye los registros ACTIVOS, y el total
+// es la suma de esos (igual que la "Suma total" de la tarjeta).
+export const generarListaMarkdown = ({ titulo, items, formatCurrency }) => {
+  const activos = items.filter(estaActivo);
+  const total = activos.reduce((acc, curr) => acc + Number(curr.monto), 0);
+
+  return [
+    `*${titulo}*`,
+    activos.map((i) => `- ${i.concepto}: ${formatCurrency(i.monto)}`).join('\n'),
+    `*Total: ${formatCurrency(total)}*`,
   ].join('\n\n');
 };
 
