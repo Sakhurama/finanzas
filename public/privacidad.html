@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Política de privacidad · Mi Control Financiero</title>
+    <meta name="description" content="Qué datos guarda Mi Control Financiero, para qué los usa y cómo borrarlos." />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <!-- Página estática (fuera del SPA) para la URL de privacidad que exige Meta al publicar la app -->
+    <style>
+      body { margin: 0; background: #f8fafc; color: #334155; font: 16px/1.6 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+      main { max-width: 720px; margin: 0 auto; padding: 32px 20px 48px; }
+      h1 { color: #4f46e5; font-size: 1.75rem; line-height: 1.25; margin: 0 0 4px; }
+      h2 { color: #1e293b; font-size: 1.15rem; margin: 28px 0 8px; }
+      .fecha { color: #64748b; font-size: 0.9rem; margin: 0 0 24px; }
+      ul { padding-left: 1.25rem; }
+      li { margin: 4px 0; }
+      a { color: #4f46e5; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Política de privacidad</h1>
+      <p class="fecha">Mi Control Financiero · Última actualización: 28 de diciembre de 2026</p>
+
+      <p>
+        Mi Control Financiero es una aplicación personal para llevar tus ingresos, gastos, deudas y viajes.
+        Aquí explicamos qué datos guarda, para qué los usa y cómo puedes borrarlos.
+      </p>
+
+      <h2>Qué datos guardamos</h2>
+      <ul>
+        <li><strong>Tu cuenta:</strong> el nombre y el correo de la cuenta de Google con la que inicias sesión.</li>
+        <li><strong>Lo que registras:</strong> conceptos y montos de ingresos, gastos, deudas y viajes, y tus preferencias (como el ahorro sugerido).</li>
+        <li>
+          <strong>WhatsApp, solo si lo vinculas:</strong> tu número de teléfono y el identificador de usuario que envía WhatsApp.
+          De cada mensaje tomamos el monto y el concepto del gasto. No guardamos el texto completo de los mensajes:
+          solo su identificador, para no registrar dos veces el mismo gasto.
+        </li>
+      </ul>
+
+      <h2>Para qué los usamos</h2>
+      <p>
+        Solo para mostrarte tus finanzas, calcular cuánto te queda y responderte por WhatsApp.
+        No vendemos tus datos ni los usamos para publicidad.
+      </p>
+
+      <h2>Servicios que intervienen</h2>
+      <ul>
+        <li><strong>Supabase:</strong> base de datos e inicio de sesión.</li>
+        <li><strong>Vercel:</strong> alojamiento de la aplicación.</li>
+        <li><strong>Google:</strong> inicio de sesión con tu cuenta de Google.</li>
+        <li><strong>Meta (WhatsApp Cloud API):</strong> recibir tus mensajes y enviarte las respuestas, si vinculas WhatsApp.</li>
+        <li><strong>Google Gemini:</strong> solo cuando pides consejos al asesor; se le envían los conceptos y montos de tus registros.</li>
+      </ul>
+
+      <h2>Seguridad</h2>
+      <p>Cada usuario solo puede ver y modificar sus propios datos; la base de datos lo exige con reglas de acceso por usuario.</p>
+
+      <h2 id="borrado">Cómo borrar tus datos</h2>
+      <ul>
+        <li>Puedes borrar cualquier registro desde la aplicación.</li>
+        <li>Puedes desvincular WhatsApp en cualquier momento desde la tarjeta «Gastos por WhatsApp».</li>
+        <li>
+          Para borrar tu cuenta y todos tus datos, escribe a
+          <a href="mailto:danimitadd@gmail.com">danimitadd@gmail.com</a>. Los eliminamos en un plazo máximo de 30 días.
+        </li>
+      </ul>
+
+      <h2>Contacto</h2>
+      <p>Si tienes preguntas sobre esta política, escribe a <a href="mailto:danimitadd@gmail.com">danimitadd@gmail.com</a>.</p>
+    </main>
+  </body>
+</html>
